@@ -49,6 +49,9 @@ def _resolve_role(args, store: SessionStore, is_new: bool) -> RoleSpec:
 
 
 def main(argv: list[str] | None = None) -> int:
+    from dotenv import load_dotenv
+
+    load_dotenv()  # picks up ANTHROPIC_API_KEY from a .env in the working dir
     args = _build_parser().parse_args(argv)
 
     if not args.resume and not args.role:

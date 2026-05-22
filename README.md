@@ -34,6 +34,12 @@ Everything is written to `data/sessions/<slug>/` (config, profile, cumulative
 - The Claude Agent SDK shells out to the **Claude Code CLI** (Node.js), so that must be
   installed and on your `PATH` for real runs.
 - An `ANTHROPIC_API_KEY` for real agent calls. (Use `--mock` to try the flow without one.)
+  Set it in your shell, or put it in a `.env` file in the project root — it's loaded
+  automatically on startup:
+
+  ```bash
+  echo 'ANTHROPIC_API_KEY=sk-ant-...' > .env   # .env is gitignored
+  ```
 
 ## Install
 
