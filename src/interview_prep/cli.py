@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import io
 import os
 import sys
 from pathlib import Path
@@ -48,10 +49,31 @@ def _resolve_role(args, store: SessionStore, is_new: bool) -> RoleSpec:
     return RoleSpec(role=args.role, company=args.company, job_description=jd)
 
 
-def main(argv: list[str] | None = None) -> int:
-    from dotenv import load_dotenv
+def _load_env() -> None:
+    """Load .env, tolerating odd encodings (e.g. Windows PowerShell writes UTF-16+BOM)
+    and never crashing the program if the file is malformed."""
+    from dotenv import find_dotenv, load_dotenv
 
-    load_dotenv()  # picks up ANTHROPIC_API_KEY from a .env in the working dir
+    path = find_dotenv(usecwd=True)
+    if not path:
+        return
+    try:
+        raw = Path(path).read_bytes()
+        text = None
+        for enc in ("utf-8-sig", "utf-16", "utf-8", "latin-1"):
+            try:
+                text = raw.decode(enc)
+                break
+            except UnicodeDecodeError:
+                continue
+        load_dotenv(stream=io.StringIO(text or raw.decode("utf-8", errors="replace")))
+    except Exception as exc:  # noqa: BLE001 - a bad .env must not be fatal
+        print(f"warning: could not read {path} ({exc}); relying on the shell environment.",
+              file=sys.stderr)
+
+
+def main(argv: list[str] | None = None) -> int:
+    _load_env()  # picks up ANTHROPIC_API_KEY from a .env in the working dir
     args = _build_parser().parse_args(argv)
 
     if not args.resume and not args.role:
