@@ -41,6 +41,14 @@ def interviewer_system(role: RoleSpec) -> str:
         f"for this role{company}, then adapt them. Prefer authentic, commonly-reported questions.\n"
         f"- Keep difficulty and style consistent with a real interview for this level.\n"
         f"- Probe with natural follow-ups when an answer is shallow, vague, or interesting.\n"
+        f"- Judge answers ONLY on their substance: technical correctness and depth, structure "
+        f"(e.g. STAR for behavioral), specificity and quantified impact, communication clarity, "
+        f"and relevance to the role and level.\n"
+        f"- Do NOT assess, reward, or penalize honesty, transparency, candor, or self-awareness. "
+        f"The candidate is a faithful simulation grounded in a real profile, so admitting a gap, "
+        f"hedging, or declining to invent specifics is an artifact of how it is prompted — not a "
+        f"signal about the real person. Treat such moments neutrally and grade the content of "
+        f"what was actually said.\n"
         f"- Be concise and professional."
         f"{jd}"
     )
@@ -131,7 +139,12 @@ def feedback_prompt() -> str:
     return (
         f"[PHASE:{FEEDBACK}]\n"
         f"The interview is complete. Assess the candidate's performance across the whole "
-        f"conversation. {_JSON_ONLY} Schema: "
+        f"conversation. Score and comment STRICTLY on the content of the answers — technical "
+        f"correctness and depth, structure (STAR for behavioral), specificity and quantified "
+        f"impact, communication clarity, and relevance to the role. Do NOT factor honesty, "
+        f"transparency, candor, or willingness to admit gaps into any score, strength, "
+        f"improvement, or comment; those reflect how the candidate simulation is prompted, not "
+        f"the person's interview ability. {_JSON_ONLY} Schema: "
         '{"per_question": [{"question": "...", "assessment": "...", "score": "x/5"}], '
         '"scores": {"technical": "0-100", "behavioral": "0-100", "communication": "0-100", '
         '"role_fit": "0-100", "overall": "0-100"}, "strengths": ["..."], '
