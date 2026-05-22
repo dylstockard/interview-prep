@@ -18,7 +18,10 @@ DEBRIEF = "DEBRIEF"
 
 DONE = "DONE"
 
-_JSON_ONLY = "Respond with ONLY valid JSON, no prose and no markdown fences."
+_JSON_ONLY = (
+    "Respond with ONLY valid JSON, no prose and no markdown fences. "
+    'Escape every double-quote and newline that appears inside a string value (\\" and \\n).'
+)
 
 
 # --------------------------------------------------------------------------- #

@@ -163,31 +163,30 @@ def make_backend(spec: AgentSpec, mock: bool, router: MockRouter | None = None) 
 # --------------------------------------------------------------------------- #
 # JSON extraction
 # --------------------------------------------------------------------------- #
-def extract_json(text: str):
-    """Best-effort extraction of the first JSON object/array from model output."""
+def _strip_fences(text: str) -> str:
     cleaned = text.strip()
     if cleaned.startswith("```"):
         # strip a leading ```json / ``` fence and trailing fence
-        cleaned = cleaned.split("```", 2)
-        cleaned = cleaned[1] if len(cleaned) >= 2 else text
+        parts = cleaned.split("```", 2)
+        cleaned = parts[1] if len(parts) >= 2 else text
         if cleaned.lstrip().startswith("json"):
             cleaned = cleaned.lstrip()[4:]
         cleaned = cleaned.rsplit("```", 1)[0]
-    cleaned = cleaned.strip()
-    try:
-        return json.loads(cleaned)
-    except json.JSONDecodeError:
-        pass
-    start = next((i for i, c in enumerate(cleaned) if c in "{["), -1)
+    return cleaned.strip()
+
+
+def _balanced_slice(text: str) -> str | None:
+    """Return the first balanced ``{...}`` or ``[...]`` region, tracking strings/escapes."""
+    start = next((i for i, c in enumerate(text) if c in "{["), -1)
     if start == -1:
-        raise ValueError(f"No JSON found in response: {text[:200]!r}")
-    open_ch = cleaned[start]
+        return None
+    open_ch = text[start]
     close_ch = "}" if open_ch == "{" else "]"
     depth = 0
     in_str = False
     esc = False
-    for i in range(start, len(cleaned)):
-        c = cleaned[i]
+    for i in range(start, len(text)):
+        c = text[i]
         if in_str:
             if esc:
                 esc = False
@@ -203,5 +202,87 @@ def extract_json(text: str):
         elif c == close_ch:
             depth -= 1
             if depth == 0:
-                return json.loads(cleaned[start : i + 1])
-    raise ValueError(f"Unbalanced JSON in response: {text[:200]!r}")
+                return text[start : i + 1]
+    return None
+
+
+def _repair_json(text: str) -> str:
+    """Best-effort repair of the JSON mistakes models make most when a string field
+    holds freeform prose/markdown: literal newlines/tabs and unescaped inner double-quotes
+    inside string values, plus trailing commas before a closer.
+
+    The inner-quote-vs-terminator call is a heuristic: a ``"`` ends the string only if the
+    next non-space char is one of ``,:}]`` (or end of input); otherwise it is treated as
+    content and escaped. This covers the common 'coach quotes the candidate' case; on a rare
+    miss the caller still has a raw-text fallback.
+    """
+    out: list[str] = []
+    in_str = False
+    esc = False
+    n = len(text)
+    for i, c in enumerate(text):
+        if in_str:
+            if esc:
+                out.append(c)
+                esc = False
+            elif c == "\\":
+                out.append(c)
+                esc = True
+            elif c == '"':
+                j = i + 1
+                while j < n and text[j] in " \t\r\n":
+                    j += 1
+                nxt = text[j] if j < n else ""
+                if nxt in ",:}]" or nxt == "":
+                    out.append('"')
+                    in_str = False
+                else:
+                    out.append('\\"')
+            elif c == "\n":
+                out.append("\\n")
+            elif c == "\r":
+                out.append("\\r")
+            elif c == "\t":
+                out.append("\\t")
+            elif ord(c) < 0x20:
+                out.append("\\u%04x" % ord(c))
+            else:
+                out.append(c)
+        elif c == '"':
+            in_str = True
+            out.append(c)
+        elif c in "}]":
+            k = len(out) - 1
+            while k >= 0 and out[k] in " \t\r\n":
+                k -= 1
+            if k >= 0 and out[k] == ",":
+                del out[k]
+            out.append(c)
+        else:
+            out.append(c)
+    return "".join(out)
+
+
+def extract_json(text: str):
+    """Best-effort extraction of the first JSON object/array from model output.
+
+    Tries strict parsing, then a balanced-brace slice, then a repair pass (handling the
+    common unescaped-quote / literal-newline / trailing-comma mistakes) before giving up.
+    """
+    cleaned = _strip_fences(text)
+    for candidate in (cleaned, _balanced_slice(cleaned)):
+        if candidate is None:
+            continue
+        try:
+            return json.loads(candidate)
+        except json.JSONDecodeError:
+            pass
+    repaired = _repair_json(cleaned)
+    for candidate in (repaired, _balanced_slice(repaired)):
+        if candidate is None:
+            continue
+        try:
+            return json.loads(candidate)
+        except json.JSONDecodeError:
+            pass
+    raise ValueError(f"No parseable JSON in response: {text[:200]!r}")

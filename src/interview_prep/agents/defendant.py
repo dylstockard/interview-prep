@@ -9,7 +9,7 @@
 
 from __future__ import annotations
 
-from ..llm import AgentSpec, MockRouter, make_backend
+from ..llm import AgentSpec, MockRouter, extract_json, make_backend
 from ..models import Debrief, Feedback, Profile
 from . import prompts as P
 from .base import Agent
@@ -43,4 +43,13 @@ class DefendantCandidate(Agent):
         return (await self.ask_text(P.answer_prompt(question_text, is_followup))).strip()
 
     async def debrief(self, feedback: Feedback) -> Debrief:
-        return Debrief.from_dict(await self.ask_json(P.debrief_prompt(feedback)))
+        raw = await self.ask_text(P.debrief_prompt(feedback))
+        try:
+            data = extract_json(raw)
+        except ValueError:
+            data = None
+        if isinstance(data, dict):
+            return Debrief.from_dict(data)
+        # Malformed JSON must not cost the user the whole round — the coaching text is
+        # still useful, so surface it as the summary instead of crashing.
+        return Debrief(summary_md=raw)
